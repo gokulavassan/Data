@@ -1,0 +1,71 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.svm import LinearSVC
+from sklearn.metrics import classification_report, accuracy_score
+
+url = "https://raw.githubusercontent.com/selva86/datasets/master/Consumer_Complaints.csv"
+df = pd.read_csv(url)
+
+categories_map = {
+    "Credit reporting": 0,
+    "Credit reporting, repair, or other": 0,
+    "Debt collection": 1,
+    "Consumer Loan": 2,
+    "Mortgage": 3
+}
+
+df = df[df['Product'].isin(categories_map.keys())]
+df["Category"] = df["Product"].map(categories_map)
+df = df[["Consumer complaint narrative", "Category"]].dropna()
+
+X = df["Consumer complaint narrative"]
+y = df["Category"]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+vectorizer = TfidfVectorizer(stop_words="english", max_features=5000)
+X_train_tfidf = vectorizer.fit_transform(X_train)
+X_test_tfidf = vectorizer.transform(X_test)
+
+models = {
+    "Logistic Regression": LogisticRegression(max_iter=1000),
+    "Naive Bayes": MultinomialNB(),
+    "Linear SVM": LinearSVC()
+}
+
+results = {}
+for name, model in models.items():
+    model.fit(X_train_tfidf, y_train)
+    y_pred = model.predict(X_test_tfidf)
+    acc = accuracy_score(y_test, y_pred)
+    results[name] = acc
+    print(name, "Accuracy:", acc)
+    print(classification_report(y_test, y_pred))
+
+plt.bar(results.keys(), results.values(), color="skyblue")
+plt.title("Model Accuracy Comparison")
+plt.ylabel("Accuracy")
+plt.show()
+
+best_model = max(models, key=lambda m: results[m])
+
+sample_texts = [
+    "They are harassing me for a debt I do not owe",
+    "My credit report shows wrong information",
+    "I cannot pay my mortgage due to errors in processing",
+    "The consumer loan interest calculation is wrong"
+]
+
+sample_tfidf = vectorizer.transform(sample_texts)
+predictions = models[best_model].predict(sample_tfidf)
+
+for txt, pred in zip(sample_texts, predictions):
+    print("Complaint:", txt)
+    print("Predicted Category:", pred)
